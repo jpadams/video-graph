@@ -1,8 +1,13 @@
 # Sample video attribution
 
-**File:** `bbb_1080p_30fps_normal_85sec.mp4`
+**File:** `vida_bbb_1080p_30fps_normal_85sec.mp4`
 
 This is an **85-second excerpt** of **_Big Buck Bunny_** (2008), the "Peach"
+open-movie project by the Blender Institute, downloaded from blender.org.
+
+**File:** `vidb_bbb_1080p_30fps_normal_24sec.mp4`
+
+This is an **24-second excerpt** of **_Big Buck Bunny_** (2008), the "Peach"
 open-movie project by the Blender Institute, downloaded from blender.org.
 
 - **© copyright 2008, Blender Foundation / [www.bigbuckbunny.org](https://peach.blender.org/)**

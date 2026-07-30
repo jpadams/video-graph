@@ -71,10 +71,10 @@ watch the graph light up.
 All ingestion goes through `backend/scripts/ingest.py`. `make seed` is a thin
 wrapper around it. There are **three ways** to add a video, and you can mix them.
 
-### The vendored sample (zero config)
+### The vendored samples (zero config)
 
-The repo ships a ready-to-use clip at `data/videos/bbb_1080p_30fps_normal_85sec.mp4`
-(an 85-second excerpt of _Big Buck Bunny_ — see [Sample video & attribution](#sample-video--attribution)).
+The repo ships two ready-to-use clips at `data/videos/`
+(an 85-second and a 24-second excerpt of _Big Buck Bunny_ — see [Sample video & attribution](#sample-video--attribution)).
 Running `make seed` with **no arguments** ingests every `.mp4` in `data/videos/`,
 so a fresh clone builds a populated graph out of the box:
 
@@ -265,8 +265,8 @@ against a Neo4j instance you share with other data.
 
 ## Sample video & attribution
 
-The repo vendors a sample clip at `data/videos/bbb_1080p_30fps_normal_85sec.mp4`
-— an **85-second excerpt of _Big Buck Bunny_** (2008), trimmed and re-encoded
+The repo vendors two sample clips at `data/videos/`
+— an **85-second and a 24-second excerpt of _Big Buck Bunny_** (2008), trimmed and re-encoded
 from a copy downloaded from blender.org.
 
 - **© copyright 2008, Blender Foundation / [www.bigbuckbunny.org](https://peach.blender.org/)**
