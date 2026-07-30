@@ -51,7 +51,10 @@ STRUCTURE_SYSTEM = (
     "Leave on_screen_text or transcript as an empty string when there is none — "
     "never invent them.\n"
     "Canonicalize entity and topic names (Title Case, singular, no duplicates within a segment). "
-    "Use the SAME canonical name for the same real-world thing so it can be merged across videos."
+    "Use the SAME canonical name for the same real-world thing so it can be merged across videos.\n"
+    "Name each entity by its plainest form: no colours, sizes, or descriptive adjectives "
+    "unless the adjective is genuinely part of the name. Prefer 'Rabbit' over 'White Rabbit' "
+    "and 'Butterfly' over 'Pink Butterfly' — put the description in the segment summary instead."
 )
 
 
@@ -87,7 +90,46 @@ def _vendored_samples() -> list[str]:
     return sorted(str(p) for p in vids.glob("*.mp4")) if vids.is_dir() else []
 
 
-def structure_with_openai(pegasus_text: str) -> dict:
+async def existing_canonical_names(limit: int = 300) -> tuple[list[str], list[str]]:
+    """Entity and Topic names already in the graph, for cross-video canonicalization.
+
+    Extraction runs once per video with no memory of earlier runs, so on its own
+    the model cannot honour "use the SAME canonical name across videos" — it has
+    no idea what it chose last time. Feeding the existing vocabulary back in is
+    what makes the Neo4j MERGE actually collapse repeats.
+    """
+    ents = await execute_cypher(
+        "MATCH (e:Entity) RETURN e.name AS name ORDER BY e.name LIMIT $limit",
+        {"limit": limit}, collect=False,
+    )
+    tops = await execute_cypher(
+        "MATCH (t:Topic) RETURN t.name AS name ORDER BY t.name LIMIT $limit",
+        {"limit": limit}, collect=False,
+    )
+    return (
+        [r["name"] for r in ents if r.get("name")],
+        [r["name"] for r in tops if r.get("name")],
+    )
+
+
+def _vocabulary_block(entities: list[str], topics: list[str]) -> str:
+    if not entities and not topics:
+        return ""
+    return (
+        "\n\nCanonical names already used by previously ingested videos. When "
+        "something in this video is the same real-world thing, reuse the existing "
+        "name EXACTLY — do not add adjectives or qualifiers — so the graph merges "
+        "them into one node. Invent a new name only when nothing below matches.\n"
+        f"Existing entities: {', '.join(entities) or '(none)'}\n"
+        f"Existing topics: {', '.join(topics) or '(none)'}"
+    )
+
+
+def structure_with_openai(
+    pegasus_text: str,
+    known_entities: list[str] | None = None,
+    known_topics: list[str] | None = None,
+) -> dict:
     """Turn Pegasus prose into schema-validated video and segment data."""
     from openai import OpenAI
 
@@ -96,7 +138,11 @@ def structure_with_openai(pegasus_text: str) -> dict:
         model=settings.openai_extraction_model,
         reasoning={"effort": settings.openai_reasoning_effort},
         input=[
-            {"role": "system", "content": STRUCTURE_SYSTEM},
+            {
+                "role": "system",
+                "content": STRUCTURE_SYSTEM
+                + _vocabulary_block(known_entities or [], known_topics or []),
+            },
             {"role": "user", "content": f"Video analysis:\n\n{pegasus_text}"},
         ],
         text_format=VideoAnalysis,
@@ -203,7 +249,13 @@ async def _analyze_embed_write(index_id: str, video_id: str, url: str | None,
     """Shared tail: Pegasus analyze -> OpenAI structure -> Marengo embed -> Neo4j."""
     log.info("Analyzing video_id=%s with Pegasus ...", video_id)
     pegasus_text = tl.analyze_video(video_id, PEGASUS_PROMPT)
-    structured = structure_with_openai(pegasus_text)
+    known_entities, known_topics = await existing_canonical_names()
+    if known_entities or known_topics:
+        log.info(
+            "Canonicalizing against %d existing entity and %d topic names.",
+            len(known_entities), len(known_topics),
+        )
+    structured = structure_with_openai(pegasus_text, known_entities, known_topics)
     segments = structured.get("segments", [])
     log.info("Structured into %d segments. Embedding ...", len(segments))
 
