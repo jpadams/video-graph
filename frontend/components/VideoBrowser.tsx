@@ -111,7 +111,7 @@ export function VideoBrowser() {
           )}
         </Box>
         <Box flex={1} overflow="auto" px={3} pb={3}>
-          <Text fontSize="xs" fontWeight="bold" color="gray.500" mb={1}>
+          <Text data-testid="segment-list-heading" fontSize="xs" fontWeight="bold" color="gray.500" mb={1}>
             SEGMENTS {segLoading && <Spinner size="xs" ml={2} />}
           </Text>
           <VStack align="stretch" gap={1.5}>
@@ -155,7 +155,7 @@ export function VideoBrowser() {
 
   return (
     <Box h="100%" overflow="auto" p={3}>
-      <Text fontSize="xs" fontWeight="bold" color="gray.500" mb={2}>
+      <Text data-testid="video-list-heading" fontSize="xs" fontWeight="bold" color="gray.500" mb={2}>
         VIDEOS ({videos.length})
       </Text>
       {videos.length === 0 ? (
@@ -168,6 +168,7 @@ export function VideoBrowser() {
           {videos.map((v) => (
             <Box
               key={v.id}
+              data-testid="video-card"
               p={3}
               borderWidth="1px"
               borderColor="gray.200"

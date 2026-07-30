@@ -181,7 +181,7 @@ against a Neo4j instance you share with other data.
 | `OPENAI_API_KEY` | — | Agent reasoning + structured video extraction |
 | `OPENAI_MODEL` | `gpt-5.6` | Strands agent reasoning and graph tools |
 | `OPENAI_EXTRACTION_MODEL` | `gpt-5.6-terra` | Schema-validated video and entity extraction |
-| `OPENAI_REASONING_EFFORT` | `low` | Keeps agent and extraction responses fast; also accepts `none` |
+| `OPENAI_REASONING_EFFORT` | `low` | Reasoning depth for the agent and extraction: `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` |
 | `TWELVE_LABS_API_KEY` | — | Read by the TwelveLabs SDK |
 | `TL_INDEX_ID` | *(empty)* | Reuse a specific index; else created/found by name |
 | `TL_INDEX_NAME` | `video-context-graph` | Index name when creating |
@@ -214,6 +214,7 @@ against a Neo4j instance you share with other data.
 | Target | What it does |
 |---|---|
 | `make install` | Install backend (uv) + frontend (npm) deps |
+| `make install-e2e` | Install the Playwright browser (once, before `make test-e2e`) |
 | `make seed [VIDEOS="..."]` | Ingest videos (env sample, or the given URLs/paths) |
 | `make schema` | Apply Neo4j constraints + indexes only |
 | `make start` | Run backend + frontend together |
@@ -222,7 +223,7 @@ against a Neo4j instance you share with other data.
 | `make test-connection` | Verify Neo4j connectivity |
 | `make docker-up` / `docker-down` | Local Neo4j via Docker |
 | `make test` | Backend unit tests, frontend type-check, and end-to-end test discovery |
-| `make test-e2e` | Run end-to-end tests against the running, seeded application |
+| `make test-e2e` | Run end-to-end tests against the running, seeded application (needs `make install-e2e` once) |
 | `make lint` | Linters |
 
 ## API endpoints

@@ -4,7 +4,7 @@
 -include .env
 export
 
-.PHONY: start dev dev-backend dev-frontend install schema seed reset test-connection clean test test-e2e lint docker-build docker-prod-up docker-prod-down
+.PHONY: start dev dev-backend dev-frontend install install-backend install-frontend install-e2e schema seed reset test-connection clean test test-e2e lint docker-build docker-prod-up docker-prod-down
 
 # Start both backend and frontend
 start:
@@ -29,6 +29,11 @@ dev-frontend:
 
 install-frontend:
 	cd frontend && npm install
+
+# Playwright browsers for `make test-e2e` (separate: not everyone runs e2e, and
+# `--with-deps` needs sudo on Linux)
+install-e2e:
+	cd frontend && npx playwright install chromium
 
 # Install everything
 install: install-backend install-frontend
@@ -66,7 +71,8 @@ test:
 	cd frontend && npm exec -- tsc --noEmit --incremental false
 	cd frontend && npm run test:e2e -- --list --reporter=list
 
-# End-to-end tests (requires backend + frontend running, and Playwright installed)
+# End-to-end tests (requires backend + frontend running and a seeded graph;
+# run `make install-e2e` once for the Playwright browsers)
 test-e2e:
 	cd frontend && npm run test:e2e
 

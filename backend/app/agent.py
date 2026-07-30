@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import os
 
 from strands import Agent
@@ -14,6 +15,8 @@ from app.config import settings
 from app.context_graph_client import execute_cypher, get_schema
 from app.memory import store_message, get_context, resolve_session_id
 from app.vector_client import segment_vector_search
+
+log = logging.getLogger(__name__)
 
 # Ensure OPENAI_API_KEY is on the environment for the OpenAI client.
 if not os.environ.get("OPENAI_API_KEY") and settings.openai_api_key:
@@ -150,7 +153,11 @@ model = OpenAIResponsesModel(
     model_id=settings.openai_model,
     params={
         "reasoning": {"effort": settings.openai_reasoning_effort},
-        "max_output_tokens": 2000,
+        # Bounds reasoning AND visible output together on the Responses API, so
+        # this needs far more headroom than the old chat-completions max_tokens:
+        # a multi-tool turn that cites several segments has to fit under it or
+        # the answer is silently truncated.
+        "max_output_tokens": 16000,
     },
 )
 
@@ -187,6 +194,17 @@ def _extract_text(result) -> str:
         return "I processed your request but couldn't format the response."
 
 
+def _empty_response_message(stop_reason: str | None) -> str:
+    """Explain an empty answer. Hitting the token budget is not a search miss."""
+    if stop_reason == "max_tokens":
+        return (
+            "The model ran out of its output token budget before finishing an "
+            "answer. Try a narrower question, or raise max_output_tokens in "
+            "app.agent."
+        )
+    return "I searched the graph but couldn't find relevant results. Could you rephrase?"
+
+
 def _build_input(message: str, history: list[dict]) -> str:
     if history:
         history_block = "\n\n".join(
@@ -210,11 +228,15 @@ async def handle_message(message: str, session_id: str | None = None) -> dict:
     try:
         result = await asyncio.wait_for(asyncio.to_thread(agent, input_message), timeout=90.0)
         response_text = _extract_text(result)
+        stop_reason = getattr(result, "stop_reason", None)
+        if stop_reason == "max_tokens":
+            log.warning("Agent response hit max_output_tokens — the answer is truncated.")
+        if not response_text.strip():
+            response_text = _empty_response_message(stop_reason)
     except asyncio.TimeoutError:
         response_text = "The request timed out after 90 seconds. Please try a simpler question."
     except Exception as e:
-        import logging
-        logging.getLogger(__name__).error("Agent error: %s", e, exc_info=True)
+        log.error("Agent error: %s", e, exc_info=True)
         response_text = f"An error occurred: {e}"
 
     await store_message(session_id, "assistant", response_text)
@@ -235,6 +257,7 @@ async def handle_message_stream(message: str, session_id: str | None = None) -> 
     _capture_loop()
 
     full_text_parts: list[str] = []
+    stop_reason: str | None = None
     try:
         async for event in agent.stream_async(input_message):
             if isinstance(event, dict):
@@ -243,16 +266,26 @@ async def handle_message_stream(message: str, session_id: str | None = None) -> 
                     text_chunk = str(chunk)
                     collector.emit_text_delta(text_chunk)
                     full_text_parts.append(text_chunk)
+                # The final event carries the AgentResult, which is the only
+                # place a token-budget truncation is visible.
+                result = event.get("result")
+                if result is not None:
+                    stop_reason = getattr(result, "stop_reason", None)
         response_text = "".join(full_text_parts).strip()
     except Exception as e:
-        import logging
-        logging.getLogger(__name__).error("Agent streaming error: %s", e, exc_info=True)
+        log.error("Agent streaming error: %s", e, exc_info=True)
         response_text = "".join(full_text_parts).strip()
         if not response_text:
             response_text = f"An error occurred: {e}"
 
-    if not response_text.strip():
-        response_text = "I searched the graph but couldn't find relevant results. Could you rephrase?"
+    if stop_reason == "max_tokens":
+        log.warning(
+            "Agent response hit max_output_tokens (%d chars streamed) — the answer "
+            "is truncated, not empty.", len(response_text),
+        )
+
+    if not response_text:
+        response_text = _empty_response_message(stop_reason)
 
     await store_message(session_id, "assistant", response_text)
     collector.emit_done(response_text, session_id)

@@ -43,13 +43,13 @@ PEGASUS_PROMPT = (
     "Be concrete and specific about people, organizations, places, objects, and brands."
 )
 
+# The response shape is enforced by the VideoAnalysis schema below via Structured
+# Outputs, so this prompt only carries what a schema can't express.
 STRUCTURE_SYSTEM = (
-    "You convert a video analysis into strict JSON. Output ONLY a JSON object of the form:\n"
-    '{"video_summary": str, "segments": [{"start_sec": number, "end_sec": number, '
-    '"summary": str, "on_screen_text": str, "transcript": str, '
-    '"entities": [{"name": str, "type": one of '
-    '["person","organization","location","object","product","brand","event","concept"]}], '
-    '"topics": [str]}]}\n'
+    "You convert a video analysis into structured segments in chronological order. "
+    "Cover the whole video: every segment needs a start and end time in seconds. "
+    "Leave on_screen_text or transcript as an empty string when there is none — "
+    "never invent them.\n"
     "Canonicalize entity and topic names (Title Case, singular, no duplicates within a segment). "
     "Use the SAME canonical name for the same real-world thing so it can be merged across videos."
 )

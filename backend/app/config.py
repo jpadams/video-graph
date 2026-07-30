@@ -23,7 +23,9 @@ class Settings(BaseSettings):
     openai_api_key: str = ""
     openai_model: str = "gpt-5.6"
     openai_extraction_model: str = "gpt-5.6-terra"
-    openai_reasoning_effort: Literal["none", "low", "medium", "high", "xhigh", "max"] = "low"
+    openai_reasoning_effort: Literal[
+        "none", "minimal", "low", "medium", "high", "xhigh", "max"
+    ] = "low"
 
     # --- TwelveLabs (video understanding) ----------------------------------
     # The SDK auto-reads TWELVE_LABS_API_KEY from the environment; this mirror

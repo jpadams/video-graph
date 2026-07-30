@@ -276,8 +276,10 @@ test.describe("Video Context Graph", () => {
 
   test("video browser loads and shows the indexed video list", async ({ page }) => {
     const details = page.getByRole("complementary", { name: /details/i });
-    await expect(details.getByRole("heading", { name: /videos/i })).toBeVisible();
-    await expect(details.getByText(/^videos \(\d+\)$/i)).toBeVisible({ timeout: 10_000 });
+    // The list heading only renders once the /videos fetch resolves, so this
+    // asserts the browser actually loaded — not just that the panel exists.
+    await expect(details.getByTestId("video-list-heading")).toBeVisible({ timeout: 10_000 });
+    await expect(details.getByTestId("video-list-heading")).toHaveText(/^videos \(\d+\)$/i);
   });
 
   // --------------------------------------------------------------------------
@@ -286,15 +288,15 @@ test.describe("Video Context Graph", () => {
 
   test("video browser opens an indexed video's segment detail view", async ({ page }) => {
     const details = page.getByRole("complementary", { name: /details/i });
-    await expect(details.getByText(/^videos \(\d+\)$/i)).toBeVisible({ timeout: 10_000 });
+    await expect(details.getByTestId("video-list-heading")).toBeVisible({ timeout: 10_000 });
 
-    const videoTitle = details.getByRole("heading").nth(1);
-    if (await videoTitle.count() === 0) {
+    const videoCard = details.getByTestId("video-card").first();
+    if (await videoCard.count() === 0) {
       test.skip(true, "no indexed videos — run make seed before end-to-end tests");
     }
 
-    await videoTitle.click();
-    await expect(details.getByText(/segments/i)).toBeVisible({ timeout: 10_000 });
+    await videoCard.click();
+    await expect(details.getByTestId("segment-list-heading")).toBeVisible({ timeout: 10_000 });
   });
 
   // --------------------------------------------------------------------------
@@ -339,8 +341,7 @@ test.describe("Video Context Graph", () => {
     page.on("pageerror", (err) => pageErrors.push(err.message));
 
     const details = page.getByRole("complementary", { name: /details/i });
-    await expect(details.getByRole("heading", { name: /videos/i })).toBeVisible();
-    await expect(details.getByText(/^videos \(\d+\)$/i)).toBeVisible({ timeout: 10_000 });
+    await expect(details.getByTestId("video-list-heading")).toBeVisible({ timeout: 10_000 });
     expect(pageErrors).toEqual([]);
   });
 
@@ -349,15 +350,15 @@ test.describe("Video Context Graph", () => {
     page.on("pageerror", (err) => pageErrors.push(err.message));
 
     const details = page.getByRole("complementary", { name: /details/i });
-    await expect(details.getByText(/^videos \(\d+\)$/i)).toBeVisible({ timeout: 10_000 });
+    await expect(details.getByTestId("video-list-heading")).toBeVisible({ timeout: 10_000 });
 
-    const videoTitle = details.getByRole("heading").nth(1);
-    if (await videoTitle.count() === 0) {
+    const videoCard = details.getByTestId("video-card").first();
+    if (await videoCard.count() === 0) {
       test.skip(true, "no indexed videos — run make seed before end-to-end tests");
     }
 
-    await videoTitle.click();
-    await expect(details.getByText(/segments/i)).toBeVisible({ timeout: 10_000 });
+    await videoCard.click();
+    await expect(details.getByTestId("segment-list-heading")).toBeVisible({ timeout: 10_000 });
     expect(pageErrors).toEqual([]);
   });
 
