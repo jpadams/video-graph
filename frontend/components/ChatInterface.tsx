@@ -596,7 +596,7 @@ export function ChatInterface({ onGraphUpdate, externalInput, onExternalInputCon
 
         {/* Streaming in progress */}
         {loading && (
-          <Box>
+          <Box data-testid="chat-streaming">
             {/* Real-time tool call timeline */}
             {streamingToolCalls.length > 0 && (
               <ToolCallTimeline toolCalls={streamingToolCalls} />

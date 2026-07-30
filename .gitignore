@@ -28,3 +28,7 @@ Thumbs.db
 # Data
 data/documents/*.json
 data/documents/*.txt
+
+# Playwright
+frontend/playwright-report/
+frontend/test-results/

@@ -59,8 +59,9 @@ test.describe("Video Context Graph", () => {
   // --------------------------------------------------------------------------
 
   test("graph loads schema view on startup", async ({ page }) => {
-    // The graph panel shows "Schema view" text
-    await expect(page.getByText(/schema view/i)).toBeVisible({ timeout: 15_000 });
+    // Anchored: the empty-state hint also contains "schema view", so an
+    // unanchored regex is a strict-mode violation rather than a match.
+    await expect(page.getByText(/^schema view/i)).toBeVisible({ timeout: 15_000 });
 
     // Legend badges should be visible
     const legend = page.locator("[class*='badge']").filter({ hasText: /^[A-Z]/ });
@@ -206,8 +207,8 @@ test.describe("Video Context Graph", () => {
   test("graph visualization updates after agent query", async ({ page }) => {
     test.setTimeout(CHAT_TIMEOUT);
 
-    // The graph starts in schema view
-    await expect(page.getByText(/schema view/i)).toBeVisible({ timeout: 15_000 });
+    // The graph starts in schema view (anchored — see the startup test above)
+    await expect(page.getByText(/^schema view/i)).toBeVisible({ timeout: 15_000 });
 
     // Send a query that should return graph data
     const input = page.getByPlaceholder(/ask about/i);
@@ -233,6 +234,11 @@ test.describe("Video Context Graph", () => {
 
     // Wait for response
     await expect(page.locator(".markdown-content").last()).toBeVisible({ timeout: CHAT_TIMEOUT });
+
+    // .markdown-content appears as soon as streaming STARTS, so wait for the
+    // turn to actually finish: the demo prompts render only when !loading, and
+    // clicking "New" mid-stream races with that.
+    await expect(page.getByTestId("chat-streaming")).toBeHidden({ timeout: CHAT_TIMEOUT });
 
     // Click "New" button
     await page.getByRole("button", { name: /new/i }).click();
@@ -363,79 +369,15 @@ test.describe("Video Context Graph", () => {
   });
 
   // --------------------------------------------------------------------------
-  // API-level prompt quality checks
+  // API-level grounding check
+  //
+  // One live-model test, not nine. The nine it replaces asserted only that the
+  // response was >50 chars and didn't say "I apologize" — which a confidently
+  // hallucinated answer passes, and which a correct "no such video" answer
+  // fails. This asserts the agent actually reached the graph instead.
   // --------------------------------------------------------------------------
 
-  test("API: Explore prompt 1 returns quality response", async ({ request }) => {
-    test.setTimeout(CHAT_TIMEOUT);
-
-    const res = await request.post(`${API_URL}/api/chat`, {
-      data: { message: "What videos do we have and what are they about?" },
-    });
-    expect(res.ok()).toBeTruthy();
-
-    const body = await res.json();
-
-    // Should have a response string
-    expect(body.response).toBeTruthy();
-    expect(typeof body.response).toBe("string");
-    expect(body.response.length).toBeGreaterThan(50);
-
-    // Should have a session_id
-    expect(body.session_id).toBeTruthy();
-
-    // Response should not be a generic error
-    expect(body.response.toLowerCase()).not.toContain("i apologize");
-    expect(body.response.toLowerCase()).not.toContain("i don't have access");
-  });
-
-  test("API: Explore prompt 2 returns quality response", async ({ request }) => {
-    test.setTimeout(CHAT_TIMEOUT);
-
-    const res = await request.post(`${API_URL}/api/chat`, {
-      data: { message: "Show me the graph around the rabbit" },
-    });
-    expect(res.ok()).toBeTruthy();
-
-    const body = await res.json();
-
-    // Should have a response string
-    expect(body.response).toBeTruthy();
-    expect(typeof body.response).toBe("string");
-    expect(body.response.length).toBeGreaterThan(50);
-
-    // Should have a session_id
-    expect(body.session_id).toBeTruthy();
-
-    // Response should not be a generic error
-    expect(body.response.toLowerCase()).not.toContain("i apologize");
-    expect(body.response.toLowerCase()).not.toContain("i don't have access");
-  });
-
-  test("API: Explore prompt 3 returns quality response", async ({ request }) => {
-    test.setTimeout(CHAT_TIMEOUT);
-
-    const res = await request.post(`${API_URL}/api/chat`, {
-      data: { message: "What entities and topics appear in the indexed videos?" },
-    });
-    expect(res.ok()).toBeTruthy();
-
-    const body = await res.json();
-
-    // Should have a response string
-    expect(body.response).toBeTruthy();
-    expect(typeof body.response).toBe("string");
-    expect(body.response.length).toBeGreaterThan(50);
-
-    // Should have a session_id
-    expect(body.session_id).toBeTruthy();
-
-    // Response should not be a generic error
-    expect(body.response.toLowerCase()).not.toContain("i apologize");
-    expect(body.response.toLowerCase()).not.toContain("i don't have access");
-  });
-
-  test("API: Find a moment prompt 1 returns quality response", async ({ request }) => {
+  test("API: agent grounds its answer in the seeded graph", async ({ request }) => {
     test.setTimeout(CHAT_TIMEOUT);
 
     const res = await request.post(`${API_URL}/api/chat`, {
@@ -444,132 +386,12 @@ test.describe("Video Context Graph", () => {
     expect(res.ok()).toBeTruthy();
 
     const body = await res.json();
-
-    // Should have a response string
-    expect(body.response).toBeTruthy();
     expect(typeof body.response).toBe("string");
-    expect(body.response.length).toBeGreaterThan(50);
-
-    // Should have a session_id
     expect(body.session_id).toBeTruthy();
 
-    // Response should not be a generic error
-    expect(body.response.toLowerCase()).not.toContain("i apologize");
-    expect(body.response.toLowerCase()).not.toContain("i don't have access");
-  });
-
-  test("API: Find a moment prompt 2 returns quality response", async ({ request }) => {
-    test.setTimeout(CHAT_TIMEOUT);
-
-    const res = await request.post(`${API_URL}/api/chat`, {
-      data: { message: "Where does the rabbit eat an apple?" },
-    });
-    expect(res.ok()).toBeTruthy();
-
-    const body = await res.json();
-
-    // Should have a response string
-    expect(body.response).toBeTruthy();
-    expect(typeof body.response).toBe("string");
-    expect(body.response.length).toBeGreaterThan(50);
-
-    // Should have a session_id
-    expect(body.session_id).toBeTruthy();
-
-    // Response should not be a generic error
-    expect(body.response.toLowerCase()).not.toContain("i apologize");
-    expect(body.response.toLowerCase()).not.toContain("i don't have access");
-  });
-
-  test("API: Find a moment prompt 3 returns quality response", async ({ request }) => {
-    test.setTimeout(CHAT_TIMEOUT);
-
-    const res = await request.post(`${API_URL}/api/chat`, {
-      data: { message: "Find video moments that show the rabbit eating" },
-    });
-    expect(res.ok()).toBeTruthy();
-
-    const body = await res.json();
-
-    // Should have a response string
-    expect(body.response).toBeTruthy();
-    expect(typeof body.response).toBe("string");
-    expect(body.response.length).toBeGreaterThan(50);
-
-    // Should have a session_id
-    expect(body.session_id).toBeTruthy();
-
-    // Response should not be a generic error
-    expect(body.response.toLowerCase()).not.toContain("i apologize");
-    expect(body.response.toLowerCase()).not.toContain("i don't have access");
-  });
-
-  test("API: Cross-video prompt 1 returns quality response", async ({ request }) => {
-    test.setTimeout(CHAT_TIMEOUT);
-
-    const res = await request.post(`${API_URL}/api/chat`, {
-      data: { message: "Which entities appear in more than one video?" },
-    });
-    expect(res.ok()).toBeTruthy();
-
-    const body = await res.json();
-
-    // Should have a response string
-    expect(body.response).toBeTruthy();
-    expect(typeof body.response).toBe("string");
-    expect(body.response.length).toBeGreaterThan(50);
-
-    // Should have a session_id
-    expect(body.session_id).toBeTruthy();
-
-    // Response should not be a generic error
-    expect(body.response.toLowerCase()).not.toContain("i apologize");
-    expect(body.response.toLowerCase()).not.toContain("i don't have access");
-  });
-
-  test("API: Cross-video prompt 2 returns quality response", async ({ request }) => {
-    test.setTimeout(CHAT_TIMEOUT);
-
-    const res = await request.post(`${API_URL}/api/chat`, {
-      data: { message: "What connects the two clips to each other?" },
-    });
-    expect(res.ok()).toBeTruthy();
-
-    const body = await res.json();
-
-    // Should have a response string
-    expect(body.response).toBeTruthy();
-    expect(typeof body.response).toBe("string");
-    expect(body.response.length).toBeGreaterThan(50);
-
-    // Should have a session_id
-    expect(body.session_id).toBeTruthy();
-
-    // Response should not be a generic error
-    expect(body.response.toLowerCase()).not.toContain("i apologize");
-    expect(body.response.toLowerCase()).not.toContain("i don't have access");
-  });
-
-  test("API: Cross-video prompt 3 returns quality response", async ({ request }) => {
-    test.setTimeout(CHAT_TIMEOUT);
-
-    const res = await request.post(`${API_URL}/api/chat`, {
-      data: { message: "Show me entities shared by both clips" },
-    });
-    expect(res.ok()).toBeTruthy();
-
-    const body = await res.json();
-
-    // Should have a response string
-    expect(body.response).toBeTruthy();
-    expect(typeof body.response).toBe("string");
-    expect(body.response.length).toBeGreaterThan(50);
-
-    // Should have a session_id
-    expect(body.session_id).toBeTruthy();
-
-    // Response should not be a generic error
-    expect(body.response.toLowerCase()).not.toContain("i apologize");
-    expect(body.response.toLowerCase()).not.toContain("i don't have access");
+    // Content the model can only know from a tool result, plus a timecode —
+    // the system prompt requires citing segment start/end times.
+    expect(body.response.toLowerCase()).toMatch(/butterfly|rabbit/);
+    expect(body.response).toMatch(/\d+(\.\d+)?\s*(s\b|sec|second|[-–—]|:\d{2})/i);
   });
 });
