@@ -682,6 +682,7 @@ function NvlGraph({
   const [NvlComponent, setNvlComponent] = useState<React.ComponentType<any> | null>(null);
   const [isReady, setIsReady] = useState(false);
   const nvlRef = useRef<any>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     import("@neo4j-nvl/react").then((mod) => {
@@ -696,6 +697,48 @@ function NvlGraph({
     }
   }, [NvlComponent, nodes.length]);
 
+  // Fit the camera to the graph. nvlOptions pins initialZoom, so without this
+  // the viewport stays wherever d3Force happened to place the nodes — usually
+  // off-screen on a cold load, which looked like an empty canvas until any
+  // resize (e.g. changing browser zoom) forced NVL to recompute.
+  const fitToNodes = useCallback(() => {
+    const nvl = nvlRef.current;
+    if (!nvl || nodes.length === 0) return;
+    try {
+      nvl.fit(nodes.map((n) => n.id));
+    } catch {
+      // NVL not initialised yet, or destroyed mid-flight; the next call fits.
+    }
+  }, [nodes]);
+
+  // Wait for the force layout to settle before fitting, with a frame cap so a
+  // never-settling simulation can't spin forever.
+  useEffect(() => {
+    if (!NvlComponent || nodes.length === 0) return;
+    let frame = 0;
+    let attempts = 0;
+    const tick = () => {
+      const nvl = nvlRef.current;
+      if (nvl?.isLayoutMoving?.() && attempts++ < 90) {
+        frame = requestAnimationFrame(tick);
+        return;
+      }
+      fitToNodes();
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [NvlComponent, nodes.length, fitToNodes]);
+
+  // Re-fit when the panel is resized — the graph panel is user-resizable via
+  // the drag handles, and it also changes size on the mobile tab switch.
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => fitToNodes());
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [fitToNodes]);
+
   if (!NvlComponent) {
     return (
       <Flex h="100%" align="center" justify="center">
@@ -705,28 +748,30 @@ function NvlGraph({
   }
 
   return (
-    <NvlComponent
-      ref={nvlRef}
-      nodes={nodes}
-      rels={relationships}
-      nvlOptions={{
-        layout: "d3Force",
-        initialZoom: 1,
-        minZoom: 0.1,
-        maxZoom: 5,
-        relationshipThickness: 2,
-        disableTelemetry: true,
-      }}
-      mouseEventCallbacks={{
-        onNodeClick: (node: NvlNode) => onNodeClick(node),
-        onNodeDoubleClick: (node: NvlNode) => onNodeDoubleClick(node),
-        onRelationshipClick: (rel: NvlRelationship) => onRelationshipClick(rel),
-        onCanvasClick: () => onCanvasClick(),
-        onZoom: isReady,
-        onPan: isReady,
-        onDrag: isReady,
-      }}
-      style={{ width: "100%", height: "100%" }}
-    />
+    <div ref={containerRef} style={{ width: "100%", height: "100%" }} data-testid="graph-canvas">
+      <NvlComponent
+        ref={nvlRef}
+        nodes={nodes}
+        rels={relationships}
+        nvlOptions={{
+          layout: "d3Force",
+          initialZoom: 1,
+          minZoom: 0.1,
+          maxZoom: 5,
+          relationshipThickness: 2,
+          disableTelemetry: true,
+        }}
+        mouseEventCallbacks={{
+          onNodeClick: (node: NvlNode) => onNodeClick(node),
+          onNodeDoubleClick: (node: NvlNode) => onNodeDoubleClick(node),
+          onRelationshipClick: (rel: NvlRelationship) => onRelationshipClick(rel),
+          onCanvasClick: () => onCanvasClick(),
+          onZoom: isReady,
+          onPan: isReady,
+          onDrag: isReady,
+        }}
+        style={{ width: "100%", height: "100%" }}
+      />
+    </div>
   );
 }

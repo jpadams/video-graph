@@ -27,8 +27,13 @@ install-backend:
 dev-frontend:
 	cd frontend && NEXT_PUBLIC_API_URL=http://localhost:$${BACKEND_PORT:-8000}/api npm run dev -- --port $${FRONTEND_PORT:-3000}
 
+# npm ci, not npm install: `npm install` on npm 11 prunes optional peer deps
+# that aren't installed on the current platform (e.g. @emnapi/core, reached only
+# via wasm32 builds) out of package-lock.json, and the pruned lockfile then
+# fails `npm ci` on every platform. ci installs from the lockfile and never
+# rewrites it. Use `npm install` deliberately when changing dependencies.
 install-frontend:
-	cd frontend && npm install
+	cd frontend && npm ci
 
 # Playwright browsers for `make test-e2e` (separate: not everyone runs e2e, and
 # `--with-deps` needs sudo on Linux)
