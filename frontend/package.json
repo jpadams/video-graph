@@ -13,9 +13,10 @@
   "dependencies": {
     "@chakra-ui/react": "^3.32.0",
     "@emotion/react": "^11.14.0",
-    "lucide-react": "^0.563.0",
-    "@neo4j-nvl/react": "^1.1.0",
     "@neo4j-nvl/base": "^1.1.0",
+    "@neo4j-nvl/react": "^1.1.0",
+    "hls.js": "^1.6.16",
+    "lucide-react": "^0.563.0",
     "neo4j-driver": "^6.0.1",
     "next": "^15.3.0",
     "react": "^19.0.0",

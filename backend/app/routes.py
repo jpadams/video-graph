@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import uuid as _uuid
 
 from fastapi import APIRouter, HTTPException
@@ -15,6 +16,8 @@ from app.context_graph_client import (
     execute_cypher, get_schema, get_schema_visualization, expand_node,
     get_collector, is_connected,
 )
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -174,6 +177,36 @@ async def cypher(request: CypherRequest):
 # Video-specific
 # ---------------------------------------------------------------------------
 
+async def _resolve_playback_url(video_id: str, index_id: str | None) -> str:
+    """Fetch a video's HLS playback URL from TwelveLabs and cache it in Neo4j.
+
+    TwelveLabs transcodes HLS on a slower pipeline than it indexes for
+    search/analyze, so ingestion often finishes while ``hls.video_url`` is
+    still empty (observed lag: ~20 minutes). Rather than block seeding, we
+    persist whatever we have and resolve the gap on first read.
+    """
+    if not index_id:
+        return ""
+    from app.twelvelabs_client import get_video_meta
+
+    try:
+        meta = await asyncio.wait_for(
+            asyncio.to_thread(get_video_meta, index_id, video_id), timeout=5.0
+        )
+    except Exception as e:  # timeout, transcoding pending, bad key, network
+        logger.info("HLS lookup failed for video %s: %s", video_id, e)
+        return ""
+    url = meta.get("url") or ""
+    if url:
+        await execute_cypher(
+            "MATCH (v:Video {id: $id}) SET v.url = $url",
+            {"id": video_id, "url": url},
+            collect=False,
+        )
+        logger.info("Cached HLS url for video %s", video_id)
+    return url
+
+
 @router.get("/videos")
 async def list_videos():
     """List indexed videos with their segment counts."""
@@ -184,11 +217,22 @@ async def list_videos():
         OPTIONAL MATCH (v)-[:HAS_SEGMENT]->(s:Segment)
         RETURN v.id AS id, v.title AS title, v.url AS url,
                v.duration_sec AS duration_sec, v.summary AS summary,
-               count(s) AS segment_count
+               v.tl_index_id AS tl_index_id, count(s) AS segment_count
         ORDER BY v.title
         """,
         collect=False,
     )
+    # Backfill any video whose HLS url wasn't ready at ingest time. Concurrent
+    # so a batch of unresolved videos costs one round-trip, not N.
+    pending = [r for r in results if not r.get("url")]
+    if pending:
+        urls = await asyncio.gather(
+            *(_resolve_playback_url(r["id"], r.get("tl_index_id")) for r in pending)
+        )
+        for row, url in zip(pending, urls):
+            row["url"] = url
+    for r in results:
+        r.pop("tl_index_id", None)
     return {"videos": results}
 
 

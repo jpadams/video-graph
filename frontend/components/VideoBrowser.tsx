@@ -5,6 +5,7 @@ import {
   Box, Flex, Text, Heading, VStack, HStack, Badge, Spinner, Button,
 } from "@chakra-ui/react";
 import { Play, Film } from "lucide-react";
+import type HlsType from "hls.js";
 import { API_BASE, NODE_COLORS } from "@/lib/config";
 
 interface Video {
@@ -72,6 +73,41 @@ export function VideoBrowser() {
     }
   }
 
+  // TwelveLabs serves playback as HLS. Safari plays .m3u8 natively; Chrome and
+  // Firefox don't, so fall back to hls.js — imported lazily so Safari-only
+  // users never download it.
+  useEffect(() => {
+    const video = videoRef.current;
+    const url = selected?.url;
+    if (!video || !url) return;
+
+    const needsHls =
+      /\.m3u8(\?|$)/i.test(url) && !video.canPlayType("application/vnd.apple.mpegurl");
+    if (!needsHls) {
+      video.src = url;
+      return;
+    }
+
+    let hls: HlsType | null = null;
+    let cancelled = false;
+    (async () => {
+      const { default: Hls } = await import("hls.js");
+      if (cancelled || !videoRef.current) return;
+      if (!Hls.isSupported()) {
+        video.src = url; // let the browser try, and surface its own error
+        return;
+      }
+      hls = new Hls();
+      hls.loadSource(url);
+      hls.attachMedia(video);
+    })();
+
+    return () => {
+      cancelled = true;
+      hls?.destroy();
+    };
+  }, [selected?.url]);
+
   function seekTo(sec: number | null) {
     if (sec == null || !videoRef.current) return;
     videoRef.current.currentTime = sec;
@@ -103,8 +139,14 @@ export function VideoBrowser() {
         <Box px={3} py={2}>
           <Heading size="sm" mb={2}>{selected.title}</Heading>
           {selected.url && (
+            // src is set by the effect above (native) or attached via hls.js
             // eslint-disable-next-line jsx-a11y/media-has-caption
-            <video ref={videoRef} src={selected.url} controls style={{ width: "100%", borderRadius: 6 }} />
+            <video
+              key={selected.id}
+              ref={videoRef}
+              controls
+              style={{ width: "100%", borderRadius: 6 }}
+            />
           )}
           {selected.summary && (
             <Text fontSize="xs" color="gray.600" mt={2}>{selected.summary}</Text>
